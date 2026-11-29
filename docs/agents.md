@@ -179,6 +179,18 @@ Atau lewat CLI:
 claude mcp add aimem -- <PATH> mcp
 ```
 
+Server ini mendukung era protokol modern `2026-07-28`, jadi Claude Code terhubung tanpa handshake `initialize`: client mengirim `server/discover`, server membalas versi yang didukung, lalu semua request berikutnya membawa versi itu di `_meta`.
+
+`memory_recall` ditandai `readOnlyHint: true`, jadi Claude Code boleh menjalankannya tanpa prompt permission. Dua tool yang menulis (`memory_remember`, `memory_feedback`) tetap meminta permission. Kalau tidak mau prompt sama sekali, tambahkan allow rule di `settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["mcp__aimem__memory_recall"]
+  }
+}
+```
+
 ### Claude Desktop
 
 macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
@@ -384,13 +396,21 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | aimem mcp
 
 Output harus berisi `protocolVersion` dan `serverInfo`.
 
+Cek era modern, jalur yang dipakai Claude Code:
+
+```bash
+echo '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}' | aimem mcp
+```
+
+Output harus berisi `supportedVersions` dengan `2026-07-28`, plus `instructions`.
+
 Cek daftar tool:
 
 ```bash
 echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | aimem mcp
 ```
 
-Harus ada `memory_recall`, `memory_remember`, `memory_feedback`.
+Harus ada `memory_recall`, `memory_remember`, `memory_feedback`, dan tiap tool punya `annotations`.
 
 Di dalam agent, minta hal yang jelas memaksa agent memakai memory, misalnya: "apa keputusan stack project ini?". Kalau tool muncul tapi tidak terpakai, periksa permission auto-approve untuk tool MCP.
 

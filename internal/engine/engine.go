@@ -70,6 +70,20 @@ func (e *Engine) Store(scope string) (*store.Store, error) {
 // directory or any parent, so there is no project scope to use.
 var ErrNoProjectRoot = errors.New("no project root found")
 
+// ValidationError marks a rejected input. A caller that talks to a language
+// model can tell the model to fix the arguments and try again, because the
+// same call with the same arguments will never succeed.
+type ValidationError struct {
+	Message string
+}
+
+func (e ValidationError) Error() string { return e.Message }
+
+// invalid builds a ValidationError.
+func invalid(format string, args ...any) error {
+	return ValidationError{Message: fmt.Sprintf(format, args...)}
+}
+
 // ErrNoProjectScope is returned when a command needs the project scope but
 // no project root could be located.
 var ErrNoProjectScope = errors.New("project scope is not available: no .git or go.mod found in this directory or any parent, and AI_MEMORY_PROJECT is not set")
@@ -293,19 +307,19 @@ func (e *Engine) Remember(opts RememberOptions) (RememberResult, error) {
 	source := opts.Source
 
 	if !memory.Kind(kind).Valid() {
-		return res, fmt.Errorf("invalid kind %q", kind)
+		return res, invalid("invalid kind %q", kind)
 	}
 	if title == "" {
-		return res, errors.New("title is required")
+		return res, invalid("title is required")
 	}
 	if len(title) > MaxTitleBytes {
-		return res, fmt.Errorf("title exceeds %d bytes", MaxTitleBytes)
+		return res, invalid("title exceeds %d bytes", MaxTitleBytes)
 	}
 	if len(body) > MaxBodyBytes {
-		return res, fmt.Errorf("body exceeds %d bytes", MaxBodyBytes)
+		return res, invalid("body exceeds %d bytes", MaxBodyBytes)
 	}
 	if len(tags) > MaxTags {
-		return res, fmt.Errorf("at most %d tags allowed", MaxTags)
+		return res, invalid("at most %d tags allowed", MaxTags)
 	}
 	clean := make([]string, 0, len(tags))
 	for _, t := range tags {
@@ -454,7 +468,7 @@ func (e *Engine) Forget(ids []string) (int, error) {
 // Feedback records an outcome signal for an item and refreshes its score and status.
 func (e *Engine) Feedback(id string, outcome memory.Outcome, correction, source string) (memory.Item, error) {
 	if !outcome.Valid() {
-		return memory.Item{}, fmt.Errorf("invalid outcome %q", outcome)
+		return memory.Item{}, invalid("invalid outcome %q", outcome)
 	}
 	it, err := e.Show(id)
 	if err != nil {

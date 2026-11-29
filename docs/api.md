@@ -121,17 +121,38 @@ Jadi output abbreviate hanya berlaku untuk output teks. Consumer JSON tidak terp
 
 ## MCP server
 
-JSON-RPC 2.0 over stdio, satu pesan JSON per baris. Protocol version `2024-11-05`.
+JSON-RPC 2.0 over stdio, satu pesan JSON per baris.
+
+Server ini **dual-era**: menjawab protokol modern `2026-07-28` (stateless, tanpa handshake) dan handshake legacy (`initialize` + `notifications/initialized`) untuk client yang belum mendukung era modern.
 
 ### Methods
 
-| Method | Hasil |
-|---|---|
-| `initialize` | protocolVersion, capabilities, serverInfo |
-| `notifications/initialized` | tidak ada respons |
-| `tools/list` | daftar tool beserta JSON Schema |
-| `tools/call` | hasil tool |
-| `ping` | objek kosong |
+| Method | Era | Hasil |
+|---|---|---|
+| `server/discover` | modern | `DiscoverResult`: resultType, supportedVersions, capabilities, instructions, ttlMs, cacheScope |
+| `initialize` | legacy | protocolVersion, capabilities, serverInfo, instructions |
+| `notifications/initialized` | legacy | tidak ada respons |
+| `tools/list` | keduanya | daftar tool beserta JSON Schema dan annotations, plus resultType, ttlMs, cacheScope |
+| `tools/call` | keduanya | hasil tool |
+| `ping` | keduanya | resultType |
+
+### Negosiasi versi
+
+Pada era modern tidak ada handshake. Client mengirim `server/discover` lebih dulu, server membalas `supportedVersions`. Client lalu memilih satu versi dari daftar itu dan membawa versinya di `_meta` setiap request (`io.modelcontextprotocol/protocolVersion`). Request dengan versi yang tidak didukung ditolak dengan `UnsupportedProtocolVersionError` (kode `-32022`).
+
+Pada era legacy, client mengirim `initialize` dengan `protocolVersion`. Server membalas versi yang sama bila memang didukung, karena mekanikanya sama di semua revisi legacy. Versi yang tidak dikenal dijawab dengan revisi legacy tertua yang diimplementasikan.
+
+### Instructions
+
+Field `instructions` diisi di `DiscoverResult` dan `InitializeResult`. Isinya ringkasan aturan pakai memory, supaya agent memakai tool dengan benar tanpa diberi tahu lewat file aturan terpisah. Claude Code membaca field ini dan menyuntikkannya ke context sesi.
+
+### Annotations
+
+Setiap tool punya `annotations` berisi `readOnlyHint`, `destructiveHint`, dan `openWorldHint`. `memory_recall` ditandai read-only karena hanya membaca; dua tool lainnya menulis dan tidak ditandai read-only. Client seperti Claude Code memakai `readOnlyHint` untuk memutuskan apakah sebuah panggilan boleh jalan tanpa meminta permission.
+
+### Error
+
+Tool execution error, yaitu kesalahan yang bisa diperbaiki model dengan mengubah argumen (title kosong, kind tidak dikenal, id tidak ada), dilaporkan di dalam result dengan `isError: true`. Isi `content` sampai ke model supaya model bisa memperbaiki panggilan dan mengulang. Protocol error, yaitu masalah pada struktur request itu sendiri, tetap memakai JSON-RPC error.
 
 ### Tools
 
