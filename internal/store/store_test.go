@@ -19,12 +19,17 @@ func newStore(t *testing.T) *Store {
 	return st
 }
 
+// refTime is the moment the store tests measure against. The prune tests
+// compare item timestamps with a cutoff, so the reference has to be fixed:
+// measuring against the wall clock made them expire on their own once the
+// idle window caught up with the date the items were stamped with.
+var refTime = time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+
 func testItem(id string) memory.Item {
-	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	return memory.Item{
 		ID: id, Kind: memory.KindFact, Title: "item " + id, Body: "body " + id,
 		Tags: []string{"tag"}, Scope: memory.ScopeProject, Source: "cli",
-		Status: memory.StatusTentative, CreatedAt: now, UpdatedAt: now, LastUsed: now,
+		Status: memory.StatusTentative, CreatedAt: refTime, UpdatedAt: refTime, LastUsed: refTime,
 	}
 }
 
@@ -152,7 +157,7 @@ func TestDeletingItemRemovesSignals(t *testing.T) {
 	if err := st.Insert(testItem("ddd44444")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.AddSignal(memory.Signal{ItemID: "ddd44444", Outcome: memory.OutcomeUseful, At: time.Now()}); err != nil {
+	if err := st.AddSignal(memory.Signal{ItemID: "ddd44444", Outcome: memory.OutcomeUseful, At: refTime}); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Delete("ddd44444"); err != nil {
@@ -170,7 +175,7 @@ func TestDeletingItemRemovesSignals(t *testing.T) {
 func TestPruneRemovesIdleItemsOnly(t *testing.T) {
 	st := newStore(t)
 	old := testItem("old11111")
-	old.CreatedAt = time.Now().AddDate(0, 0, -400)
+	old.CreatedAt = refTime.AddDate(0, 0, -400)
 	old.UpdatedAt = old.CreatedAt
 	old.LastUsed = old.CreatedAt
 	if err := st.Insert(old); err != nil {
@@ -180,7 +185,7 @@ func TestPruneRemovesIdleItemsOnly(t *testing.T) {
 	if err := st.Insert(fresh); err != nil {
 		t.Fatal(err)
 	}
-	n, err := st.Prune(time.Now(), 180, 365, -1)
+	n, err := st.Prune(refTime, 180, 365, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,21 +206,21 @@ func TestPruneKeepsFundamentalItems(t *testing.T) {
 	st := newStore(t)
 	fund := testItem("fund1111")
 	fund.Fundamental = true
-	fund.CreatedAt = time.Now().AddDate(0, 0, -3000)
+	fund.CreatedAt = refTime.AddDate(0, 0, -3000)
 	fund.UpdatedAt = fund.CreatedAt
 	fund.LastUsed = fund.CreatedAt
 	if err := st.Insert(fund); err != nil {
 		t.Fatal(err)
 	}
 	plain := testItem("plai1111")
-	plain.CreatedAt = time.Now().AddDate(0, 0, -3000)
+	plain.CreatedAt = refTime.AddDate(0, 0, -3000)
 	plain.UpdatedAt = plain.CreatedAt
 	plain.LastUsed = plain.CreatedAt
 	if err := st.Insert(plain); err != nil {
 		t.Fatal(err)
 	}
 
-	n, err := st.Prune(time.Now(), 180, 365, 365)
+	n, err := st.Prune(refTime, 180, 365, 365)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,13 +240,13 @@ func TestPruneDropsStaleUsedItems(t *testing.T) {
 	st := newStore(t)
 	used := testItem("used1111")
 	used.UseCount = 3
-	used.CreatedAt = time.Now().AddDate(0, 0, -3000)
+	used.CreatedAt = refTime.AddDate(0, 0, -3000)
 	used.UpdatedAt = used.CreatedAt
 	used.LastUsed = used.CreatedAt
 	if err := st.Insert(used); err != nil {
 		t.Fatal(err)
 	}
-	n, err := st.Prune(time.Now(), 180, 365, 365)
+	n, err := st.Prune(refTime, 180, 365, 365)
 	if err != nil {
 		t.Fatal(err)
 	}

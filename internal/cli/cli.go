@@ -183,7 +183,7 @@ func Run(args []string) int {
 	return 0
 }
 
-const versionNumber = "0.3.1"
+const versionNumber = "0.4.0"
 
 func usage() {
 	name := currentAlias()
