@@ -9,7 +9,7 @@ status: draft
 |---|---|
 | [install.md](install.md) | Panduan install per OS (Linux, macOS, Windows), verifikasi checksum, troubleshooting |
 | [agents.md](agents.md) | Prompt siap salin per OS untuk pasang MCP, konfigurasi MCP per AI agent, blok aturan agent |
-| [api.md](api.md) | Kontrak CLI dan MCP server, model data, skema SQLite, biaya storage dan token |
+| [api.md](api.md) | Kontrak CLI dan MCP server, model data, skema SQLite, index kode, biaya storage dan token |
 | [../README.md](../README.md) | Motivasi, panduan install dan compile, batasan, cara melapor bug |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contributor guide |
 

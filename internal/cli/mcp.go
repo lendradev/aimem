@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/lendradev/aimem/internal/code"
 	"github.com/lendradev/aimem/internal/engine"
 	"github.com/lendradev/aimem/internal/memory"
 	"github.com/lendradev/aimem/internal/store"
@@ -135,9 +136,18 @@ func buildTools() []toolDef {
 	}
 }
 
+// buildAllTools returns every tool the server advertises.
+//
+// The code tools come first when they apply: an agent that asks about code
+// wants the code index, not a memory item that happens to mention a
+// function name.
+func buildAllTools() []toolDef {
+	return append(buildTools(), codeToolDefs()...)
+}
+
 // runMCP serves the Model Context Protocol over stdio using newline delimited JSON.
 func runMCP(eng *engine.Engine) int {
-	tools := buildTools()
+	tools := buildAllTools()
 
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
@@ -268,7 +278,10 @@ func isToolExecutionError(err error) bool {
 	if errors.As(err, &ve) {
 		return true
 	}
-	return errors.Is(err, store.ErrNotFound)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, code.ErrNotFound) {
+		return true
+	}
+	return false
 }
 
 func callTool(eng *engine.Engine, name string, args json.RawMessage) (any, error) {
@@ -347,6 +360,10 @@ func callTool(eng *engine.Engine, name string, args json.RawMessage) (any, error
 			return nil, err
 		}
 		return toolText(fmt.Sprintf("%s -> status %s, score %.4f", it.ID, it.Status, it.Score)), nil
+	}
+
+	if strings.HasPrefix(name, "code_") {
+		return callCodeTool(name, args)
 	}
 	return nil, fmt.Errorf("unknown tool %q", name)
 }

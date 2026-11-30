@@ -464,6 +464,32 @@ Rules:
   debugging and mention the empty recall in your report.
 ```
 
+### aimem (code index)
+
+Pasang juga blok ini kalau project-nya Go dan kamu mau menjawab pertanyaan
+tentang kode tanpa crawl file satu per satu:
+
+```markdown
+## aimem (code index)
+aimem also indexes the Go source of the current project: every function,
+type, and value, plus the calls between them. It is available as the MCP
+tools `code_explore` and `code_index`, and as the CLI `aimem code`.
+Rules:
+- Call `code_explore` instead of grep plus Read when you need to understand
+  how something works, what calls a function, or what a change would affect.
+  One call returns the matching symbols with their source, who calls them,
+  and the radius of the change.
+- Call `code_index` first when the tool reports that no index exists, and
+  after the code changed. The index describes the code as it was when it was
+  built, so a stale index answers questions about code that no longer
+  exists.
+- Write the query in English and use the symbol name. Retrieval is lexical,
+  so a paraphrase in another language does not match.
+- Source in the answer is cut at 60 lines per symbol and marked when it is
+  cut. Read the file directly for the rest.
+- The index covers Go only. For other languages, grep and Read as usual.
+```
+
 ---
 
 ## Troubleshooting

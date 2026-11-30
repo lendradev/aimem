@@ -56,8 +56,32 @@ Nama binary bisa `aimem`, `ai-memory`, `aimemory`, `ai-memory-cli`, atau `aimem-
 | `prune` | `--idle-days` | `180` | item tak terpakai lebih lama dari ini dibuang |
 | | `--signal-days` | `365` | signal lebih lama dari ini dibuang |
 | | `--stale-days` | `1825` | item non fundamental yang tidak dipanggil lagi selama ini dibuang |
+| `code` | | | sub-namespace untuk index kode, lihat bagian "Index kode" |
 
 Flag boleh muncul sebelum atau sesudah argumen posisional. `aimem remember judul --kind fact` dan `aimem remember --kind fact judul` setara.
+
+### Index kode
+
+Namespace `code` memetakan kode Go project jadi graph simbol: fungsi, tipe, value, dan panggilan antar simbolnya. Database-nya terpisah dari memory, di `<project-root>/.aimem/code.db`, karena index kode mati pada tiap commit sedangkan memory berumur panjang.
+
+| Perintah | Flag | Default | Perilaku |
+|---|---|---|---|
+| `code index` | | | bangun ulang index project. Path opsional sebagai argumen pertama |
+| | `--max-files` | `0` | batas jumlah file yang di-index, 0 berarti tanpa batas |
+| | `--no-doc` | false | jangan simpan doc comment, index jadi lebih kecil untuk repo besar |
+| `code status` | | | statistik index: jumlah simbol, edge, file, package, ukuran database, umur index |
+| `code recall` | `--limit` | `20` | cari simbol lewat nama, signature, dan doc comment |
+| `code show` | `--full` | false | source satu simbol. `--full` menampilkan seluruh file |
+| `code callers` | | | daftar yang memanggil sebuah simbol |
+| `code callees` | | | daftar yang dipanggil sebuah simbol |
+| `code impact` | `--depth` | `2` | radius dampak, dikelompokkan per jarak |
+| `code files` | | | daftar file yang ter-index |
+
+Symbol bisa dipanggil dengan nama pendek: `Greet`, `lib.Greet`, atau `example.com/sample/lib.Greet` ketemu simbol yang sama. Kalau nama ambigu, yang exported menang.
+
+Index dibangun ulang penuh setiap kali `code index` jalan. Sebuah panggilan bisa berasal dari file yang tak berubah tapi mengarah ke file yang berubah, jadi menyimpan baris lama akan membuat graph menggambarkan kode yang sudah tidak ada. Content hash tiap file tetap dicatat, jadi hasilnya bisa melaporkan file mana yang berubah sejak index sebelumnya.
+
+Query retrieval berbasis token, sama seperti memory: query yang tidak berbagi token dengan isi index tidak ditemukan. Query dalam Bahasa Inggris yang memakai nama simbol selalu ketemu.
 
 ### Batas
 
@@ -196,6 +220,28 @@ Output: `saved <id> (<kind>, scope <scope>)`.
 
 Output: `<id> -> status <status>, score <score>`.
 
+**`code_explore`**
+
+| Input | Tipe | Default |
+|---|---|---|
+| `query` | string | wajib |
+| `path` | string | project aktif |
+| `limit` | integer | 20 |
+
+Output: `content` dengan satu blok `text`. Isinya source simbol yang cocok dikelompokkan per file, siapa yang memanggilnya, dan radius dampak. Source dipotong 60 baris per simbol; bagian yang terpotong ditandai supaya agent tahu harus membuka file-nya.
+
+Kalau index belum ada, hasilnya adalah tool execution error dengan pesan yang menyebut perintahnya, bukan protocol error.
+
+**`code_index`**
+
+| Input | Tipe | Default |
+|---|---|---|
+| `path` | string | project aktif |
+| `max_files` | integer | 0 |
+| `no_doc` | boolean | false |
+
+Output: `indexed <root>: <packages> packages, <files> files, <symbols> symbols, <edges> edges (<n> files changed) in <durasi>`.
+
 ### Contoh
 
 ```json
@@ -256,6 +302,20 @@ Keduanya external-content (`content='items'`) dengan tiga trigger sinkron insert
 `items_tri` ada karena FTS5 berbasis token butuh kecocokan token utuh, jadi query prefix seperti `pool` tidak menemukan `pooling`. Trigram menutup celah itu tanpa menambah dependency.
 
 `embeddings` sengaja dibuat lebih awal dan default kosong. Percakapan internal 2026-11-24 memutuskan aimem tetap memakai retrieval lexical tanpa model embedding, jadi tabel ini tidak pernah diisi. Tabelnya dipertahankan supaya skema tidak perlu migrasi kalau keputusannya berubah.
+
+### Skema index kode
+
+Index kode punya database sendiri di `<project-root>/.aimem/code.db`, terpisah dari `data.db`. Alasannya siklus hidup: index mati pada tiap commit dan boleh dibuang tanpa risiko, sedangkan memory berisi data yang tak boleh hilang. `prune` memory karena itu tidak pernah menyentuh index kode.
+
+| Tabel | Isi |
+|---|---|
+| `code_symbols` | satu baris per simbol: id, kind, nama, qualified name, file, baris, signature, doc comment |
+| `code_edges` | satu baris per panggilan: src, dst, kind, file, baris |
+| `code_files` | content hash, ukuran, dan waktu modifikasi tiap file ter-index |
+| `code_meta` | metadata index, termasuk `root` dan `indexed_at` |
+| `code_symbols_fts` | virtual table FTS5, tokenizer sama dengan `items_fts` |
+
+Symbol id memakai import path, bukan nama package, supaya dua package dengan nama sama tidak bentrok: `example.com/sample/lib.Greet`.
 
 ## Mekanisme belajar
 

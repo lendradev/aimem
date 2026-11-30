@@ -100,7 +100,7 @@ source ~/.bashrc
 aimem version
 ```
 
-Output: `aimem 0.4.0`.
+Output: `aimem 0.5.0`.
 
 ---
 
@@ -271,7 +271,7 @@ Kalau Go tidak ada tapi Docker ada, `scripts/go.sh` otomatis memakai container `
 Cek cepat:
 
 ```bash
-aimem remember "aimem install succeeded" --kind fact --body "Binary v0.4.0 is on PATH." --tag setup
+aimem remember "aimem install succeeded" --kind fact --body "Binary v0.5.0 is on PATH." --tag setup
 aimem recall "install"
 ```
 
