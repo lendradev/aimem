@@ -74,6 +74,11 @@ func Run(args []string) int {
 	case "version":
 		fmt.Printf("%s %s\n", currentAlias(), versionNumber)
 		return 0
+	case "code":
+		// The code namespace is passed its arguments raw. The namespace has
+		// its own subcommands, and the flag reordering has to happen after
+		// the subcommand is known, not before.
+		return runCode(args[1:])
 	}
 	opts := options{}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
@@ -183,7 +188,7 @@ func Run(args []string) int {
 	return 0
 }
 
-const versionNumber = "0.4.0"
+const versionNumber = "0.5.0"
 
 func usage() {
 	name := currentAlias()
@@ -200,13 +205,14 @@ Usage:
   %s reflect [flags]              write LESSONS.md
   %s stats [flags]                row counts and database size
   %s prune [flags]                drop stale items and signals
+  %s code <command> [flags]       index and query the Go source of a project
   %s mcp                          run the MCP stdio server
   %s version
 
 Global flags:
   --db PATH    override the database path
   --json       machine readable output
-`, name, name, name, name, name, name, name, name, name, name, name, name, name)
+`, name, name, name, name, name, name, name, name, name, name, name, name, name, name)
 }
 
 func openEngine(dbPath string) (*engine.Engine, error) {

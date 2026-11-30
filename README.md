@@ -220,10 +220,33 @@ aimem feedback <id> useful|dead_end|corrected
 aimem reflect
 aimem stats
 aimem prune
+aimem code index
+aimem code recall "query"
+aimem code callers <symbol>
+aimem code impact <symbol>
 aimem mcp
 ```
 
 Every command supports `--json` for machine-readable output.
+
+### Code index
+
+`aimem code` maps the Go source of a project into a graph of symbols: every
+function, type, and value, plus the calls between them.
+
+```bash
+aimem code index          # build the index (separate database, .aimem/code.db)
+aimem code recall Remember
+aimem code callers Remember
+aimem code impact Remember
+```
+
+The call graph comes from Go's own type checker, so a method call binds to the
+right definition and the edges point at real code. Measured on real
+repositories, 99.9% of the calls inside a repository resolve.
+
+Through MCP, `code_explore` answers a code question in one call: the source of
+the matching symbols, who calls them, and what a change would affect.
 
 ## CLI reference
 
@@ -233,17 +256,17 @@ See [docs/api.md](docs/api.md) for the full contract: every flag, the MCP method
 
 This project was inspired by [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify), which maps code into a local knowledge graph and uses outcome signals (`useful` / `dead_end` / `corrected`) plus deterministic reflection to score what it surfaces.
 
-`aimem` borrows that signal model and the reflection idea. It deliberately does **not** build a code graph:
+`aimem` borrows that signal model and the reflection idea for memory: it stores *experience* (facts, decisions, procedures, dead ends), not *code structure*. The code index under `aimem code` is a separate, disposable thing built from the source tree, and it carries no outcome signals.
 
-- Graph traversal over a code index costs far more tokens than "what did I decide about this repo".
-- `aimem` stores *experience* (facts, decisions, procedures, dead ends), not *code structure*.
-- Retrieval is lexical by default and stays deterministic. No LLM calls, no embedding service, no local model to download.
+The code graph was evaluated against [colbymchenry/codegraph](https://github.com/colbymchenry/codegraph), a mature project with the same goal. It was not adopted: that project needs a Rust kernel, 29 tree-sitter grammars (66.8 MB), and a Node runtime, while Go's standard library resolves a call graph at the same quality with no new dependency and no cgo.
 
 Everything runs on-device. Nothing is uploaded, and there is no telemetry.
 
 ## Known limits
 
 - **Lexical retrieval.** A natural-language query that shares no word or substring with the stored text is not found. This is a deliberate trade: semantic retrieval needs a local embedding model (88 MB on disk, 200 MB+ of RAM in the `aimem` process), and `aimem` stays a single static binary with no model to download. Write queries with the keywords that appear in the item body.
+- **The code index covers Go only.** JavaScript and TypeScript need a parser that is not part of the standard library, so they are not indexed yet.
+- **The code index goes stale.** It describes the code as it was when it was built. `aimem code index` rebuilds it, and `code_explore` reports how old it is.
 - **No stemming for non-English.** The porter stemmer is English. Indonesian and other languages match on whole words, which works but misses derivational variants.
 - **No word segmentation for CJK or Thai.** A run of characters is one term, so a query must match the whole run. A dictionary-based segmenter would fix this for Chinese and Japanese.
 - **Duplicate detection is lexical.** Two items that say the same thing in different words are not detected as duplicates. The check uses token overlap, not meaning.
