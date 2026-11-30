@@ -11,6 +11,7 @@ AGENTS.md   README.md   cmd/   internal/   scripts/   docs/
 - Source code Go ada di root repo ini. `cmd/aimem/` adalah entry point, `cmd/spike/` adalah spike verifikasi FTS5.
 - `docs/` berisi dokumentasi yang dipublikasikan: `api.md` (kontrak CLI dan MCP), `install.md` (panduan install per OS), `agents.md` (setup MCP per AI agent), `README.md` (indeks).
 - Plans, riset, dan ADR adalah dokumen kerja internal dan tidak ada di repo ini. Jangan mencari path-nya.
+- Repo ini adalah repo publik `github.com/lendradev/aimem`. Jangan pernah commit dokumen internal, data memory, atau kredensial.
 - Commit hanya jika diminta. Pesan commit mengikuti Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
 - Butuh persetujuan eksplisit: push, force push, `reset --hard`, `rm -rf`, drop/hapus data, ganti/hapus file user, menambah dependency besar.
 - Edit minimal dan terarah. Jangan menulis ulang file utuh atau memformat ulang kode yang tidak disentuh.

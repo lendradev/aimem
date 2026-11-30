@@ -33,6 +33,13 @@ plans/
 docs/research/
 docs/adr/
 
+# Sisa folder migrasi lama (workspace/ sudah dipindah ke root)
+/workspace/
+
+# Metadata agent (worktree pointers, settings lokal)
+.claude/worktrees/
+.claude/settings.local.json
+
 # Lain-lain
 .DS_Store
 *.log
