@@ -513,4 +513,4 @@ Jalankan `gemini trust` di folder project.
 Format file berbeda dari `mcpServers`. Windsurf memakai `mcp_config.json` dengan key `mcpServers`. Pastikan nama file dan key-nya sesuai.
 
 **Scope project tidak ikut terbaca**
-Project root dicari dari direktori kerja ke atas, cari `.git` lalu `go.mod`. Kalau project tidak punya keduanya, scope project memakai direktori kerja. Agent harus dijalankan dari dalam project.
+Project root dicari dari direktori kerja ke atas, cari `.git`, `go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`, atau `.aimem`. Kalau tidak ada marker itu, scope project tidak tersedia: tidak ada database yang dibuat di folder itu, dan perintah baca (`stats`, `recall`, `show`) jalan dengan scope global saja. Agent harus dijalankan dari dalam project.

@@ -109,6 +109,8 @@ Jika tidak ada marker di atas direktori kerja, **scope project tidak tersedia**.
 
 Direktori home pengguna (`~`) tidak pernah dianggap sebagai project root: scope global sudah berada di sana, jadi menganggapnya sebagai project akan membuat kedua scope menabrak file database yang sama (`~/.aimem/data.db`). Gunakan variabel `AI_MEMORY_PROJECT` bila ingin menetapkan lokasi project secara eksplisit.
 
+Server MCP mencari ulang project root setiap kali scope project dibutuhkan, jadi repo yang diinisialisasi setelah server berjalan tetap terbaca tanpa restart. Perintah CLI mencari ulang sekali per pemanggilan.
+
 ### Output `stats`
 
 Untuk manusia, ukuran database ditulis dengan satuan biner supaya angkanya tetap terbaca:
