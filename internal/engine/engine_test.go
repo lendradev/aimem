@@ -606,6 +606,27 @@ func TestResolveScopeFindsGoMod(t *testing.T) {
 	}
 }
 
+func TestResolveScopeFindsEcosystemManifests(t *testing.T) {
+	for _, marker := range []string{"package.json", "pyproject.toml", "Cargo.toml"} {
+		t.Run(marker, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, marker), []byte("{}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sub := filepath.Join(dir, "a", "b")
+			if err := os.MkdirAll(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			got, err := ResolveScope(sub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != dir {
+				t.Fatalf("got %q, want %q", got, dir)
+			}
+		})
+	}
+}
 func TestResolveScopePrefersNestedWorkspaceRepo(t *testing.T) {
 	dir := t.TempDir()
 	inner := filepath.Join(dir, "workspace")
@@ -629,6 +650,68 @@ func TestResolveScopeReportsNoProjectRoot(t *testing.T) {
 	}
 	if got != "" {
 		t.Fatalf("root %q, want empty", got)
+	}
+}
+func TestProjectScopeResolvesAfterMarkerAppears(t *testing.T) {
+	dir := t.TempDir()
+	global, err := store.Open(filepath.Join(dir, "global", "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { global.Close() })
+	eng := NewEngine(global, nil)
+	eng.SetProjectResolver(func() (*store.Store, error) {
+		root, err := ResolveScope(dir)
+		if err != nil {
+			return nil, nil
+		}
+		return store.Open(filepath.Join(root, DataDirName, "data.db"))
+	})
+	if _, err := eng.Store(memory.ScopeProject); !errors.Is(err, ErrNoProjectScope) {
+		t.Fatalf("err = %v, want ErrNoProjectScope", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := eng.Store(memory.ScopeProject)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if st == nil {
+		t.Fatal("project store is nil")
+	}
+	res, err := eng.Remember(RememberOptions{
+		Scope: memory.ScopeProject, Kind: "fact", Title: "marker appeared", Body: "body", Source: "cli",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Item.ID == "" {
+		t.Fatal("item was not stored")
+	}
+}
+func TestReadPathsTolerateMissingProjectScope(t *testing.T) {
+	dir := t.TempDir()
+	global, err := store.Open(filepath.Join(dir, "global", "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { global.Close() })
+	eng := NewEngine(global, nil)
+	eng.SetProjectResolver(func() (*store.Store, error) { return nil, nil })
+	if _, err := eng.Show("missing"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	promotions, err := eng.FindPromotions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(promotions) != 0 {
+		t.Fatalf("promotions = %d, want 0", len(promotions))
+	}
+	if _, err := eng.Promote("missing"); err == nil {
+		t.Fatal("want error promoting without a project scope")
 	}
 }
 
