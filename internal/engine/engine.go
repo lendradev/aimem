@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lendradev/aimem/internal/idgen"
@@ -36,10 +37,47 @@ type Engine struct {
 	Global  *store.Store
 	Project *store.Store
 	Now     func() time.Time
+
+	projectResolver func() (*store.Store, error)
+	mu              sync.Mutex
 }
 
 func NewEngine(global, project *store.Store) *Engine {
 	return &Engine{Global: global, Project: project, Now: time.Now}
+}
+
+func (e *Engine) SetProjectResolver(resolver func() (*store.Store, error)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.projectResolver = resolver
+}
+
+func (e *Engine) ensureProject() (*store.Store, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Project != nil {
+		return e.Project, nil
+	}
+	if e.projectResolver == nil {
+		return nil, ErrNoProjectScope
+	}
+	st, err := e.projectResolver()
+	if err != nil {
+		return nil, err
+	}
+	if st == nil {
+		return nil, ErrNoProjectScope
+	}
+	e.Project = st
+	return st, nil
+}
+
+func (e *Engine) optionalProject() *store.Store {
+	st, err := e.ensureProject()
+	if err != nil {
+		return nil
+	}
+	return st
 }
 
 func (e *Engine) now() time.Time {
@@ -58,10 +96,11 @@ func (e *Engine) Store(scope string) (*store.Store, error) {
 		}
 		return e.Global, nil
 	case memory.ScopeProject:
-		if e.Project == nil {
-			return nil, ErrNoProjectScope
+		st, err := e.ensureProject()
+		if err != nil {
+			return nil, err
 		}
-		return e.Project, nil
+		return st, nil
 	}
 	return nil, fmt.Errorf("unknown scope %q", scope)
 }
@@ -86,7 +125,7 @@ func invalid(format string, args ...any) error {
 
 // ErrNoProjectScope is returned when a command needs the project scope but
 // no project root could be located.
-var ErrNoProjectScope = errors.New("project scope is not available: no .git or go.mod found in this directory or any parent, and AI_MEMORY_PROJECT is not set")
+var ErrNoProjectScope = errors.New("project scope is not available: no .git, go.mod, package.json, pyproject.toml, Cargo.toml or .aimem found in this directory or any parent; set AI_MEMORY_PROJECT to the project root or restart the MCP server so it resolves the project scope again")
 
 // ResolveScope finds the project root by walking up for .git, then go.mod,
 // then a memory data directory. When the current directory has a
@@ -126,7 +165,7 @@ func isRepoRoot(dir, dataDir string) bool {
 	// The legacy directory name counts as a marker too. A store left over
 	// from before the rename is still a project anchor, and dropping it
 	// would strand that data where it cannot be reached.
-	for _, marker := range []string{".git", "go.mod", dataDir, legacyDataDirName} {
+	for _, marker := range []string{".git", "go.mod", "package.json", "pyproject.toml", "Cargo.toml", dataDir, legacyDataDirName} {
 		if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
 			return true
 		}
@@ -399,8 +438,8 @@ func (e *Engine) findDuplicate(st *store.Store, scope, title, body, excludeID st
 
 // Show returns one item by id, looking in the project scope first.
 func (e *Engine) Show(id string) (memory.Item, error) {
-	if e.Project != nil {
-		if it, err := e.Project.Get(id); err == nil {
+	if project := e.optionalProject(); project != nil {
+		if it, err := project.Get(id); err == nil {
 			return it, nil
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return memory.Item{}, err
@@ -444,7 +483,7 @@ func (e *Engine) Forget(ids []string) (int, error) {
 	removed := 0
 	for _, id := range ids {
 		found := false
-		for _, st := range []*store.Store{e.Project, e.Global} {
+		for _, st := range []*store.Store{e.optionalProject(), e.Global} {
 			if st == nil {
 				continue
 			}
@@ -816,10 +855,11 @@ const PromotionThreshold = 2
 // distinct sources and it has been recalled more than once. Both conditions
 // together mean the item generalises beyond a single conversation.
 func (e *Engine) FindPromotions() ([]Promotion, error) {
-	if e.Project == nil || e.Global == nil {
+	project := e.optionalProject()
+	if project == nil || e.Global == nil {
 		return nil, nil
 	}
-	items, err := e.Project.List(memory.ScopeProject)
+	items, err := project.List(memory.ScopeProject)
 	if err != nil {
 		return nil, err
 	}
@@ -832,7 +872,7 @@ func (e *Engine) FindPromotions() ([]Promotion, error) {
 		globalTitles[it.Title] = true
 	}
 
-	signals, err := e.Project.AllSignals()
+	signals, err := project.AllSignals()
 	if err != nil {
 		return nil, err
 	}
@@ -878,10 +918,11 @@ func (e *Engine) FindPromotions() ([]Promotion, error) {
 // project scope. The global copy keeps the signal history, so the score and
 // status carry over.
 func (e *Engine) Promote(id string) (memory.Item, error) {
-	if e.Project == nil || e.Global == nil {
+	project := e.optionalProject()
+	if project == nil || e.Global == nil {
 		return memory.Item{}, errors.New("promotion needs both scopes")
 	}
-	it, err := e.Project.Get(id)
+	it, err := project.Get(id)
 	if err != nil {
 		return memory.Item{}, err
 	}
@@ -889,7 +930,7 @@ func (e *Engine) Promote(id string) (memory.Item, error) {
 		return memory.Item{}, fmt.Errorf("item %s is not in the project scope", id)
 	}
 
-	sigs, err := e.Project.Signals(id)
+	sigs, err := project.Signals(id)
 	if err != nil {
 		return memory.Item{}, err
 	}
@@ -910,7 +951,7 @@ func (e *Engine) Promote(id string) (memory.Item, error) {
 			return memory.Item{}, err
 		}
 	}
-	if err := e.Project.Delete(id); err != nil {
+	if err := project.Delete(id); err != nil {
 		return memory.Item{}, err
 	}
 	return global, nil

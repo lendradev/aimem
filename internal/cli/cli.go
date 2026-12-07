@@ -245,7 +245,32 @@ func openEngine(dbPath string) (*engine.Engine, error) {
 			return nil, err
 		}
 	}
-	return engine.NewEngine(g, p), nil
+	eng := engine.NewEngine(g, p)
+	if projectPath == "" && dbPath == "" {
+		eng.SetProjectResolver(projectStoreResolver(wd, dataDir))
+	}
+	return eng, nil
+}
+
+func projectStoreResolver(startDir, dataDir string) func() (*store.Store, error) {
+	return func() (*store.Store, error) {
+		if os.Getenv("AI_MEMORY_PROJECT") != "" {
+			return nil, nil
+		}
+		root, err := engine.ResolveScope(startDir)
+		if err != nil {
+			return nil, nil
+		}
+		projectPath := filepath.Join(root, dataDir, "data.db")
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, nil
+		}
+		if projectPath == filepath.Join(home, dataDir, "data.db") {
+			return nil, nil
+		}
+		return store.Open(projectPath)
+	}
 }
 
 // currentAlias returns the alias this binary was installed under, falling back
