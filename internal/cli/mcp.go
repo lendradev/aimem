@@ -56,7 +56,8 @@ var legacyProtocolVersions = []string{"2024-11-05", "2025-03-26", "2025-06-18", 
 const serverInstructions = `aimem is a local memory store for AI agents. Use the tools memory_recall, memory_remember, and memory_feedback.
 
 - Call memory_recall before asking the user to repeat context and before starting a task a previous session may have solved. Query with keywords that appear in the item body.
-- Call memory_remember for durable facts only: decisions, procedures, preferences, dead ends, and corrections. One fact per item. Title is one sentence, max 120 bytes. Body holds the detail, max 32 KB. Add 2 to 5 lowercase tags.
+- Call memory_remember for durable facts only: decisions, procedures, preferences, dead ends, corrections, and reference material. One fact per item. Title is one sentence, max 120 bytes. Body holds the detail, max 32 KB. Add 2 to 5 lowercase tags.
+- Pick the kind that matches what the item is. fact is something learned about the project, decision is a choice that was made, procedure is a repeatable sequence of steps, preference is how the user wants things done, lesson is what a failure taught, dead_end is a path that did not work, correction replaces an earlier wrong item, and reference is source material you looked up: documentation, a specification, a URL, or an excerpt you expect to need again.
 - Write every stored item in English, title and body. Technical terms, file names, error messages, and shell commands stay exactly as they are.
 - Retrieval is lexical, so a paraphrase in another language does not match. Write recall queries in English.
 - Set fundamental true for knowledge that stays valid across projects and years. Prune never drops a fundamental item.
@@ -102,7 +103,7 @@ func buildTools() []toolDef {
 				"properties": map[string]any{
 					"title":       map[string]any{"type": "string", "description": "One sentence in English, max 120 bytes."},
 					"body":        map[string]any{"type": "string", "description": "Optional detail in English, max 32 KB."},
-					"kind":        map[string]any{"type": "string", "enum": []string{"fact", "decision", "procedure", "preference", "lesson", "dead_end", "correction"}, "description": "Item type, default fact."},
+					"kind":        map[string]any{"type": "string", "enum": []string{"fact", "decision", "procedure", "preference", "lesson", "dead_end", "correction", "reference"}, "description": "Item type, default fact."},
 					"tags":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 8 lowercase tags."},
 					"scope":       map[string]any{"type": "string", "enum": []string{"project", "global"}, "description": "Target scope, default project."},
 					"fundamental": map[string]any{"type": "boolean", "description": "Keep permanently. Prune never drops fundamental items, while non fundamental items become stale memory after years without recall."},

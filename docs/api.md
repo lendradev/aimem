@@ -34,7 +34,7 @@ Nama binary bisa `aimem`, `ai-memory`, `aimemory`, `ai-memory-cli`, atau `aimem-
 
 | Perintah | Flag | Default | Perilaku |
 |---|---|---|---|
-| `remember` | `--kind` | `fact` | `fact`, `decision`, `procedure`, `preference`, `lesson`, `dead_end`, `correction` |
+| `remember` | `--kind` | `fact` | `fact`, `decision`, `procedure`, `preference`, `lesson`, `dead_end`, `correction`, `reference` |
 | | `--body` | kosong | detail, maksimal 32768 byte |
 | | `--scope` | `project` | `project` atau `global` |
 | | `--tag` | kosong | repeatable, maksimal 8 tag, lowercase |
@@ -205,7 +205,7 @@ Output: `content` dengan satu blok `text`. Format tiap baris:
 |---|---|---|
 | `title` | string | wajib |
 | `body` | string | kosong |
-| `kind` | salah satu dari 7 jenis | `fact` |
+| `kind` | salah satu dari 8 jenis | `fact` |
 | `tags` | array string | kosong |
 | `scope` | `project` \| `global` | `project` |
 | `fundamental` | bool | `false` |
@@ -268,6 +268,21 @@ Output: `indexed <root>: <packages> packages, <files> files, <symbols> symbols, 
 | `use_count` | int | kali dipanggil |
 | `created_at`, `updated_at`, `last_used` | time | unix seconds |
 | `fundamental` | bool | ilmu yang berlaku lintas project dan lintas tahun, prune tidak pernah membuangnya |
+
+### Kind
+
+| Kind | Arti |
+|---|---|
+| `fact` | sesuatu yang diketahui tentang project, konfigurasi, atau lingkungan kerja |
+| `decision` | pilihan yang sudah diambil, beserta alasannya |
+| `procedure` | urutan langkah yang bisa dijalankan ulang |
+| `preference` | cara user ingin dikerjakan, berlaku lintas percakapan |
+| `lesson` | apa yang dipetik dari sebuah kegagalan |
+| `dead_end` | jalan yang sudah dicoba dan tidak berhasil |
+| `correction` | item yang menggantikan jawaban sebelumnya yang salah |
+| `reference` | bahan sumber yang dibaca agent: dokumentasi, spesifikasi, URL, atau kutipan yang diperkirakan akan dipakai lagi |
+
+Kind hanya penanda. Perilaku retrieval, scoring, dan dedupe sama untuk semua jenis.
 
 ### Status
 

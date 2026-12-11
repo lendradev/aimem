@@ -12,11 +12,12 @@ const (
 	KindLesson     Kind = "lesson"
 	KindDeadEnd    Kind = "dead_end"
 	KindCorrection Kind = "correction"
+	KindReference  Kind = "reference"
 )
 
 func (k Kind) Valid() bool {
 	switch k {
-	case KindFact, KindDecision, KindProcedure, KindPreference, KindLesson, KindDeadEnd, KindCorrection:
+	case KindFact, KindDecision, KindProcedure, KindPreference, KindLesson, KindDeadEnd, KindCorrection, KindReference:
 		return true
 	}
 	return false

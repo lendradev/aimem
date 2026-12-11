@@ -193,6 +193,28 @@ func TestScopesAreIsolated(t *testing.T) {
 	}
 }
 
+func TestRememberAcceptsReferenceKind(t *testing.T) {
+	eng := newTestEngine(t)
+	it := remember(t, eng, memory.ScopeProject, "reference", "SQLite FTS5 documentation", "https://www.sqlite.org/fts5.html", []string{"docs"})
+	if it.Kind != memory.KindReference {
+		t.Fatalf("kind = %q, want %q", it.Kind, memory.KindReference)
+	}
+}
+func TestRecallFiltersByKind(t *testing.T) {
+	eng := newTestEngine(t)
+	remember(t, eng, memory.ScopeProject, "fact", "compose file lives in deploy", "the compose file lives in deploy", nil)
+	remember(t, eng, memory.ScopeProject, "reference", "compose reference material", "compose file location in the deploy directory", nil)
+	res, err := eng.Recall(RecallOptions{Query: "compose", Kinds: []string{"reference"}, Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 {
+		t.Fatalf("got %d results, want 1", len(res))
+	}
+	if res[0].Kind != string(memory.KindReference) {
+		t.Fatalf("kind = %q, want %q", res[0].Kind, memory.KindReference)
+	}
+}
 func TestRecallFindsItem(t *testing.T) {
 	eng := newTestEngine(t)
 	remember(t, eng, memory.ScopeProject, "decision", "pakai Go bukan Rust", "keputusan user 2026-11-21", []string{"keputusan"})

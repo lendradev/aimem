@@ -111,7 +111,7 @@ func Run(args []string) int {
 
 	switch cmd {
 	case "remember":
-		fs.StringVar(&kind, "kind", string(memory.KindFact), "fact|decision|procedure|preference|lesson|dead_end|correction")
+		fs.StringVar(&kind, "kind", string(memory.KindFact), "fact|decision|procedure|preference|lesson|dead_end|correction|reference")
 		fs.StringVar(&body, "body", "", "longer detail")
 		fs.StringVar(&scope, "scope", memory.ScopeProject, "project|global")
 		fs.BoolVar(&allowDup, "allow-duplicate", false, "store even when a similar item exists")

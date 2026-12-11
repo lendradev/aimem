@@ -432,9 +432,16 @@ Rules:
   starting a task that a previous session may have solved. Use the error
   message, symbol name, or file name as the query.
 - Call `memory_remember` for durable facts only: decisions, procedures,
-  preferences, dead ends, and corrections. One fact per item. Title is one
-  sentence, max 120 bytes. Body holds the detail, max 32 KB. Add 2 to 5
-  lowercase tags.
+  preferences, dead ends, corrections, and reference material. One fact per
+  item. Title is one sentence, max 120 bytes. Body holds the detail, max
+  32 KB. Add 2 to 5 lowercase tags.
+- Pick the kind that matches the item. `fact` is something learned about the
+  project, `decision` a choice that was made, `procedure` a repeatable
+  sequence of steps, `preference` how the user wants things done, `lesson`
+  what a failure taught, `dead_end` a path that did not work, `correction`
+  replaces an earlier wrong item, and `reference` is source material you
+  looked up: documentation, a specification, a URL, or an excerpt you expect
+  to need again.
 - Write every stored item in English, title and body, without exception.
   Technical terms, file names, error messages, and shell commands stay
   exactly as they are. Only the memory store is English-only: docs, README,
