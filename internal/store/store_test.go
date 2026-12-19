@@ -62,14 +62,14 @@ func TestSearchIndexesItems(t *testing.T) {
 	if err := st.Insert(testItem("aaa11111")); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := st.Search(`"docker"`, 10)
+	hits, err := st.Search(`"docker"`, memory.ScopeProject, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 0 {
 		t.Fatalf("unrelated query matched: %+v", hits)
 	}
-	hits, err = st.Search(`"body"`, 10)
+	hits, err = st.Search(`"body"`, memory.ScopeProject, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestSearchRanksTitleAboveBody(t *testing.T) {
 	if err := st.Insert(bodyItem); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := st.Search(`"storage" OR "write" OR "policy"`, 10)
+	hits, err := st.Search(`"storage" OR "write" OR "policy"`, memory.ScopeProject, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,14 +118,14 @@ func TestSearchSurvivesUpdate(t *testing.T) {
 	if err := st.Update(it); err != nil {
 		t.Fatal(err)
 	}
-	hits, err := st.Search(`"replaced"`, 10)
+	hits, err := st.Search(`"replaced"`, memory.ScopeProject, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 1 {
 		t.Fatalf("updated body not indexed: %+v", hits)
 	}
-	hits, err = st.Search(`"original"`, 10)
+	hits, err = st.Search(`"original"`, memory.ScopeProject, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestStatsReportsCounts(t *testing.T) {
 	if err := st.Insert(testItem("eee55555")); err != nil {
 		t.Fatal(err)
 	}
-	rows, size, err := st.Stats()
+	rows, size, err := st.Stats(memory.ScopeProject)
 	if err != nil {
 		t.Fatal(err)
 	}

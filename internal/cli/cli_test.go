@@ -299,3 +299,148 @@ func TestCLIRememberWithoutProjectFails(t *testing.T) {
 		t.Fatal("remember succeeded without a project scope")
 	}
 }
+
+// The --db flag puts both scopes in one database file. A recall must still
+// report each item once, and must not hand a global item to the project
+// scope or the other way round.
+func TestCLIDbOverrideKeepsScopesApart(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "shared.db")
+	run(t, "remember", "db override global item", "--scope", "global", "--db", db)
+	run(t, "remember", "db override project item", "--scope", "project", "--db", db)
+
+	out := run(t, "recall", "db override", "--db", db, "--json")
+	var results []struct {
+		ID    string `json:"id"`
+		Scope string `json:"scope"`
+	}
+	if err := json.Unmarshal([]byte(out), &results); err != nil {
+		t.Fatalf("cannot parse recall output %q: %v", out, err)
+	}
+	seen := map[string]bool{}
+	for _, r := range results {
+		if seen[r.ID] {
+			t.Fatalf("id %q was returned twice: %q", r.ID, out)
+		}
+		seen[r.ID] = true
+	}
+	if len(results) != 2 {
+		t.Fatalf("got %d results, want 2: %q", len(results), out)
+	}
+	for _, r := range results {
+		if r.Scope == "global" && !strings.Contains(out, "db override global item") {
+			t.Fatalf("global item missing: %q", out)
+		}
+	}
+}
+
+// A scope filter must not hand back an item from the other scope, even when
+// one file holds both.
+func TestCLIDbOverrideScopeFilterDoesNotLeak(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "shared.db")
+	run(t, "remember", "leak check global only", "--scope", "global", "--db", db)
+	run(t, "remember", "leak check project only", "--scope", "project", "--db", db)
+
+	out := run(t, "recall", "leak check", "--db", db, "--scope", "project", "--json")
+	if strings.Contains(out, "leak check global only") {
+		t.Fatalf("project scope saw the global item: %q", out)
+	}
+	if !strings.Contains(out, "leak check project only") {
+		t.Fatalf("project scope missed its own item: %q", out)
+	}
+	out = run(t, "recall", "leak check", "--db", db, "--scope", "global", "--json")
+	if strings.Contains(out, "leak check project only") {
+		t.Fatalf("global scope saw the project item: %q", out)
+	}
+	if !strings.Contains(out, "leak check global only") {
+		t.Fatalf("global scope missed its own item: %q", out)
+	}
+}
+
+// The stats of one scope must not count the items of the other scope, even
+// when one file holds both.
+func TestCLIDbOverrideStatsCountsEachScope(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "shared.db")
+	run(t, "remember", "stats probe global item", "--scope", "global", "--db", db)
+	run(t, "remember", "stats probe project item", "--scope", "project", "--db", db)
+
+	out := run(t, "stats", "--db", db, "--scope", "project", "--json")
+	var entries []struct {
+		Scope string         `json:"scope"`
+		Rows  map[string]int `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(out), &entries); err != nil {
+		t.Fatalf("cannot parse stats output %q: %v", out, err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("got %d entries, want 1: %q", len(entries), out)
+	}
+	if entries[0].Rows["items"] != 1 {
+		t.Fatalf("project scope counted %d items, want 1: %q", entries[0].Rows["items"], out)
+	}
+	out = run(t, "stats", "--db", db, "--scope", "global", "--json")
+	if err := json.Unmarshal([]byte(out), &entries); err != nil {
+		t.Fatalf("cannot parse stats output %q: %v", out, err)
+	}
+	if entries[0].Rows["items"] != 1 {
+		t.Fatalf("global scope counted %d items, want 1: %q", entries[0].Rows["items"], out)
+	}
+}
+
+// The lessons file must list every item once. One file can hold both scopes,
+// and reading both scopes out of each store would report every item twice.
+func TestCLIDbOverrideReflectListsEachItemOnce(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "shared.db")
+	out := filepath.Join(dir, "LESSONS.md")
+	run(t, "remember", "reflect probe global item", "--scope", "global", "--db", db)
+	run(t, "remember", "reflect probe project item", "--scope", "project", "--db", db)
+	run(t, "reflect", "--db", db, "--scope", "all", "--out", out)
+
+	body, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	for _, title := range []string{"reflect probe global item", "reflect probe project item"} {
+		if n := strings.Count(text, title); n != 1 {
+			t.Fatalf("title %q appears %d times, want 1:\n%s", title, n, text)
+		}
+	}
+}
+
+// An item can carry several corrected signals, each with its own text. Every
+// correction text must reach the lessons file.
+func TestCLIReflectKeepsEveryCorrectionText(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "LESSONS.md")
+	withEnv(t)
+	run(t, "remember", "item with two corrections", "--body", "the body of the item")
+	id := run(t, "recall", "item with two corrections", "--json")
+	var results []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(id), &results); err != nil {
+		t.Fatalf("cannot parse recall output %q: %v", id, err)
+	}
+	if len(results) == 0 {
+		t.Fatalf("no item recalled: %q", id)
+	}
+	itemID := results[0].ID
+	run(t, "feedback", itemID, "corrected", "--correction", "first correction text")
+	run(t, "feedback", itemID, "corrected", "--correction", "second correction text")
+	run(t, "reflect", "--scope", "all", "--out", out)
+
+	body, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	for _, want := range []string{"first correction text", "second correction text"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("correction %q missing:\n%s", want, text)
+		}
+	}
+}

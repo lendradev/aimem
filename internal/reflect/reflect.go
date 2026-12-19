@@ -35,17 +35,16 @@ type Correction struct {
 	At     time.Time
 }
 
-// Build reads every item and its signals in a store and groups them.
-func Build(st *store.Store, now time.Time) (*Report, error) {
-	items, err := st.List(memory.ScopeProject)
+// Build reads the items of one scope and their signals, and groups them.
+//
+// scope names the items to read. A caller that wants both scopes asks for
+// each of them, because calling Build once per store would report every item
+// twice when one file holds both scopes.
+func Build(st *store.Store, scope string, now time.Time) (*Report, error) {
+	items, err := st.List(scope)
 	if err != nil {
 		return nil, err
 	}
-	globalItems, err := st.List(memory.ScopeGlobal)
-	if err != nil {
-		return nil, err
-	}
-	items = append(items, globalItems...)
 
 	signals, err := st.AllSignals()
 	if err != nil {

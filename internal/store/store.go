@@ -214,10 +214,20 @@ func (s *Store) Prune(now time.Time, itemIdleDays, signalDays, staleDays int) (i
 }
 
 // Stats reports row counts and the file size for one store.
-func (s *Store) Stats() (map[string]int, int64, error) {
+//
+// scope restricts the counts to that scope, because one file can hold both.
+func (s *Store) Stats(scope string) (map[string]int, int64, error) {
 	out := map[string]int{}
-	for _, t := range []string{"items", "signals", "relations", "embeddings"} {
-		var n int
+	var n int
+	if err := s.db.QueryRow(`SELECT count(*) FROM items WHERE scope = ?`, scope).Scan(&n); err != nil {
+		return nil, 0, err
+	}
+	out["items"] = n
+	if err := s.db.QueryRow(`SELECT count(*) FROM signals WHERE item_id IN (SELECT id FROM items WHERE scope = ?)`, scope).Scan(&n); err != nil {
+		return nil, 0, err
+	}
+	out["signals"] = n
+	for _, t := range []string{"relations", "embeddings"} {
 		if err := s.db.QueryRow(`SELECT count(*) FROM ` + t).Scan(&n); err != nil {
 			return nil, 0, err
 		}
@@ -367,15 +377,18 @@ const (
 )
 
 // Search runs a lexical FTS5 query and returns candidate ids with bm25 ranks.
-func (s *Store) Search(match string, limit int) ([]SearchHit, error) {
+//
+// scope restricts the hits to the items of that scope, because one file can
+// hold items of more than one scope.
+func (s *Store) Search(match string, scope string, limit int) ([]SearchHit, error) {
 	if limit <= 0 {
 		limit = 50
 	}
 	rows, err := s.db.Query(
 		`SELECT i.id, bm25(items_fts, ?, ?, ?) FROM items_fts
 		 JOIN items i ON i.rowid = items_fts.rowid
-		 WHERE items_fts MATCH ? ORDER BY bm25(items_fts, ?, ?, ?) LIMIT ?`,
-		titleWeight, bodyWeight, tagsWeight, match,
+		 WHERE items_fts MATCH ? AND i.scope = ? ORDER BY bm25(items_fts, ?, ?, ?) LIMIT ?`,
+		titleWeight, bodyWeight, tagsWeight, match, scope,
 		titleWeight, bodyWeight, tagsWeight, limit)
 	if err != nil {
 		return nil, err
@@ -395,7 +408,10 @@ func (s *Store) Search(match string, limit int) ([]SearchHit, error) {
 // SearchLike does a trigram FTS5 match, which finds substrings of three or
 // more characters. It is the fallback when the token FTS table finds nothing,
 // because natural language queries often share no whole token with the text.
-func (s *Store) SearchLike(terms []string, limit int) ([]SearchHit, error) {
+//
+// scope restricts the hits to the items of that scope, for the same reason
+// Search does.
+func (s *Store) SearchLike(terms []string, scope string, limit int) ([]SearchHit, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -417,7 +433,7 @@ func (s *Store) SearchLike(terms []string, limit int) ([]SearchHit, error) {
 	rows, err := s.db.Query(
 		`SELECT i.id, bm25(items_tri) FROM items_tri
 		 JOIN items i ON i.rowid = items_tri.rowid
-		 WHERE items_tri MATCH ? ORDER BY bm25(items_tri) LIMIT ?`, match, limit)
+		 WHERE items_tri MATCH ? AND i.scope = ? ORDER BY bm25(items_tri) LIMIT ?`, match, scope, limit)
 	if err != nil {
 		return nil, err
 	}

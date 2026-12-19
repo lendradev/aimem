@@ -28,6 +28,8 @@ aimem version
 
 Flag global: `--db PATH` (override path database), `--json` (output machine readable).
 
+`--db` menaruh kedua scope dalam satu file database. Item tetap dipisahkan lewat kolom `scope`, jadi recall tidak pernah melaporkan item yang sama dua kali dan filter `--scope` tidak bocor ke scope lain.
+
 Nama binary bisa `aimem`, `ai-memory`, `aimemory`, `ai-memory-cli`, atau `aimem-cli`. Semua nama memakai direktori data yang sama, jadi mengganti nama tidak memecah memory.
 
 ### Perintah
@@ -342,7 +344,7 @@ Empat mekanisme membuat store makin tajam seiring pemakaian, tanpa perlu agent m
 |---|---|
 | Reinforcement | Setiap recall menambah `0,15` ke skor item, dengan half-life 45 hari dan plafon total 1,5. Bukti lemah, jadi tidak bisa mengalahkan item yang sudah terkonfirmasi. |
 | Decay | Bobot outcome dan reinforcement sama-sama meluruh. Half-life outcome 30 hari, reinforcement 45 hari. |
-| Deduplikasi | `remember` menghitung similarity (Jaccard dari token, digabung containment) antara judul+body baru dan item yang ada. Di atas 0,75 item tidak disimpan dan duplikatnya dilaporkan. |
+| Deduplikasi | `remember` menghitung similarity (Jaccard dari token, digabung containment) antara judul+body baru dan item yang ada. Di atas 0,75 item tidak disimpan dan duplikatnya dilaporkan. Pencarian mencakup kedua scope, scope project lebih dulu, jadi satu fakta yang tersimpan di global dan di project tidak muncul dua kali dari satu recall. |
 | Promosi | Item project yang dikonfirmasi oleh minimal 2 sumber berbeda dan sudah dipanggil minimal 2 kali Become kandidat promosi ke scope global. `aimem promote <id>` memindahkannya, termasuk riwayat signalnya. |
 
 Reinforcement diterapkan saat recall, jadi `use_count` dan `last_used` selalu mencerminkan pemakaian nyata.

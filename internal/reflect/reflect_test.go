@@ -60,7 +60,7 @@ func TestBuildGroupsItemsByStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rep, err := Build(st, now)
+	rep, err := Build(st, memory.ScopeProject, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,12 +84,12 @@ func TestMarkdownIsDeterministic(t *testing.T) {
 	addItem(t, st, "bbb22222", "two")
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
-	rep, err := Build(st, now)
+	rep, err := Build(st, memory.ScopeProject, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first := rep.Markdown(now)
-	rep2, err := Build(st, now)
+	rep2, err := Build(st, memory.ScopeProject, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestMarkdownIncludesCorrectionText(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := Build(st, now)
+	rep, err := Build(st, memory.ScopeProject, now)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -783,3 +783,67 @@ func TestDefaultPathsDropsProjectWhenItCollidesWithGlobal(t *testing.T) {
 		t.Fatalf("global path %q", g)
 	}
 }
+
+// A fact stored in the global scope must block the same fact in the project
+// scope. The two scopes share one recall, so two copies would come back
+// together.
+func TestRememberRejectsDuplicateInTheOtherScope(t *testing.T) {
+	eng := newTestEngine(t)
+	remember(t, eng, memory.ScopeGlobal, "fact", "the sandbox policy applies to every install", "the sandbox policy applies to every install", nil)
+	res, err := eng.Remember(RememberOptions{
+		Scope: memory.ScopeProject, Kind: "fact",
+		Title: "the sandbox policy applies to every install", Body: "the sandbox policy applies to every install", Source: "cli",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DuplicateOf == nil {
+		t.Fatal("a duplicate in the other scope was not detected")
+	}
+	if res.Item.ID != "" {
+		t.Fatal("the duplicate was stored anyway")
+	}
+	if res.DuplicateOf.Scope != memory.ScopeGlobal {
+		t.Fatalf("duplicate scope = %q, want %q", res.DuplicateOf.Scope, memory.ScopeGlobal)
+	}
+}
+
+// A recall must report every item at most once. One database file can hold
+// both scopes, and the same row must not be counted once per scope.
+func TestRecallNeverReturnsTheSameIDTwice(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "data.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	// One store, both scopes: this is the shape --db produces.
+	eng := NewEngine(st, st)
+	eng.Now = func() time.Time { return time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC) }
+	for _, scope := range []string{memory.ScopeProject, memory.ScopeGlobal} {
+		res, err := eng.Remember(RememberOptions{
+			Scope: scope, Kind: "fact",
+			Title: "shared scope item " + scope, Body: "an item stored in " + scope, Source: "cli",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Item.ID == "" {
+			t.Fatalf("item in scope %q was not stored", scope)
+		}
+	}
+	got, err := eng.Recall(RecallOptions{Query: "shared scope item", Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, r := range got {
+		if seen[r.ID] {
+			t.Fatalf("id %q was returned twice: %+v", r.ID, got)
+		}
+		seen[r.ID] = true
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d results, want 2 (one per scope): %+v", len(got), got)
+	}
+}

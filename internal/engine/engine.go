@@ -392,7 +392,7 @@ func (e *Engine) Remember(opts RememberOptions) (RememberResult, error) {
 	}
 
 	if !opts.AllowDuplicate {
-		if dup, sim := e.findDuplicate(st, scope, title, body, it.ID); dup != nil {
+		if dup, sim := e.findDuplicate(title, body, it.ID); dup != nil {
 			res.DuplicateOf = dup
 			res.DuplicateScore = sim
 			return res, nil
@@ -410,24 +410,32 @@ func (e *Engine) Remember(opts RememberOptions) (RememberResult, error) {
 // new one. The project scope is checked first, then the global scope, so a
 // project item wins over a global one.
 //
+// Both scopes are searched because one fact stored in both scopes would
+// otherwise come back twice from a single recall.
 // Token sets are built once per item, so a large body is tokenized once
 // instead of once per comparison.
-func (e *Engine) findDuplicate(st *store.Store, scope, title, body, excludeID string) (*memory.Item, float64) {
-	existing, err := st.List(scope)
-	if err != nil {
-		return nil, 0
-	}
+func (e *Engine) findDuplicate(title, body, excludeID string) (*memory.Item, float64) {
 	newTokens := score.TokenSet(title + " " + body)
 	var best *memory.Item
 	bestScore := 0.0
-	for i := range existing {
-		if existing[i].ID == excludeID {
+	for _, s := range []string{memory.ScopeProject, memory.ScopeGlobal} {
+		st, err := e.Store(s)
+		if err != nil {
 			continue
 		}
-		sim := score.SetDuplicateScore(newTokens, score.TokenSet(existing[i].Title+" "+existing[i].Body))
-		if sim > bestScore {
-			bestScore = sim
-			best = &existing[i]
+		existing, err := st.List(s)
+		if err != nil {
+			continue
+		}
+		for i := range existing {
+			if existing[i].ID == excludeID {
+				continue
+			}
+			sim := score.SetDuplicateScore(newTokens, score.TokenSet(existing[i].Title+" "+existing[i].Body))
+			if sim > bestScore {
+				bestScore = sim
+				best = &existing[i]
+			}
 		}
 	}
 	if bestScore < DuplicateThreshold {
@@ -600,13 +608,16 @@ func (e *Engine) Recall(opts RecallOptions) ([]RecallResult, error) {
 		if err != nil {
 			continue
 		}
-		hits, err := st.Search(match, 50)
+		hits, err := st.Search(match, scope, 50)
 		if err != nil {
 			return nil, fmt.Errorf("search %s: %w", scope, err)
 		}
 		for _, h := range hits {
 			it, err := st.Get(h.ID)
 			if err != nil {
+				continue
+			}
+			if it.Scope != scope {
 				continue
 			}
 			if !opts.IncludeDeadEnds && (it.Status == memory.StatusDeadEnd || it.Status == memory.StatusCorrected) {
@@ -626,13 +637,16 @@ func (e *Engine) Recall(opts RecallOptions) ([]RecallResult, error) {
 			if err != nil {
 				continue
 			}
-			hits, err := st.SearchLike(terms, 50)
+			hits, err := st.SearchLike(terms, scope, 50)
 			if err != nil {
 				continue
 			}
 			for _, h := range hits {
 				it, err := st.Get(h.ID)
 				if err != nil {
+					continue
+				}
+				if it.Scope != scope {
 					continue
 				}
 				if !opts.IncludeDeadEnds && (it.Status == memory.StatusDeadEnd || it.Status == memory.StatusCorrected) {

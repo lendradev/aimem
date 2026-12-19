@@ -238,7 +238,12 @@ func openEngine(dbPath string) (*engine.Engine, error) {
 	// for it would create a database in whatever directory the user happened
 	// to be standing in, so the project scope stays absent instead.
 	var p *store.Store
-	if projectPath != "" {
+	if projectPath == "" {
+		p = nil
+	} else if projectPath == globalPath {
+		// One file holds both scopes; one connection serves both.
+		p = g
+	} else {
 		p, err = store.Open(projectPath)
 		if err != nil {
 			g.Close()
@@ -247,12 +252,15 @@ func openEngine(dbPath string) (*engine.Engine, error) {
 	}
 	eng := engine.NewEngine(g, p)
 	if projectPath == "" && dbPath == "" {
-		eng.SetProjectResolver(projectStoreResolver(wd, dataDir))
+		eng.SetProjectResolver(projectStoreResolver(wd, dataDir, globalPath))
 	}
 	return eng, nil
 }
 
-func projectStoreResolver(startDir, dataDir string) func() (*store.Store, error) {
+// projectStoreResolver opens the project scope on demand. globalPath is the
+// path the global scope already uses: the project scope must not point at the
+// same file, or one fact stored in both scopes comes back twice from a recall.
+func projectStoreResolver(startDir, dataDir, globalPath string) func() (*store.Store, error) {
 	return func() (*store.Store, error) {
 		if os.Getenv("AI_MEMORY_PROJECT") != "" {
 			return nil, nil
@@ -262,11 +270,7 @@ func projectStoreResolver(startDir, dataDir string) func() (*store.Store, error)
 			return nil, nil
 		}
 		projectPath := filepath.Join(root, dataDir, "data.db")
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, nil
-		}
-		if projectPath == filepath.Join(home, dataDir, "data.db") {
+		if projectPath == globalPath {
 			return nil, nil
 		}
 		return store.Open(projectPath)
@@ -291,7 +295,8 @@ func closeEngine(eng *engine.Engine) {
 	if eng.Global != nil {
 		eng.Global.Close()
 	}
-	if eng.Project != nil {
+	// The project scope can be the same connection as the global scope.
+	if eng.Project != nil && eng.Project != eng.Global {
 		eng.Project.Close()
 	}
 }
@@ -510,29 +515,69 @@ func cmdFeedback(eng *engine.Engine, fs *flag.FlagSet, opts options, correction,
 }
 
 func cmdReflect(eng *engine.Engine, fs *flag.FlagSet, opts options, scope, outPath string) int {
-	var stores []*store.Store
+	// Iterate scopes, not stores: one file can hold both scopes.
+	type target struct {
+		scope string
+		st    *store.Store
+	}
+	var targets []target
 	if scope == "all" || scope == memory.ScopeProject {
-		stores = append(stores, eng.Project)
+		targets = append(targets, target{memory.ScopeProject, eng.Project})
 	}
 	if scope == "all" || scope == memory.ScopeGlobal {
-		stores = append(stores, eng.Global)
+		targets = append(targets, target{memory.ScopeGlobal, eng.Global})
 	}
 
 	merged := &reflect.Report{}
-	for _, st := range stores {
-		if st == nil {
+	seen := map[string]bool{}
+	for _, t := range targets {
+		if t.st == nil {
 			continue
 		}
-		rep, err := reflect.Build(st, eng.Now())
+		rep, err := reflect.Build(t.st, t.scope, eng.Now())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
-		merged.Preferred = append(merged.Preferred, rep.Preferred...)
-		merged.Tentative = append(merged.Tentative, rep.Tentative...)
-		merged.Contested = append(merged.Contested, rep.Contested...)
-		merged.DeadEnds = append(merged.DeadEnds, rep.DeadEnds...)
-		merged.Corrections = append(merged.Corrections, rep.Corrections...)
+		for _, it := range rep.Preferred {
+			if seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			merged.Preferred = append(merged.Preferred, it)
+		}
+		for _, it := range rep.Tentative {
+			if seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			merged.Tentative = append(merged.Tentative, it)
+		}
+		for _, it := range rep.Contested {
+			if seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			merged.Contested = append(merged.Contested, it)
+		}
+		for _, it := range rep.DeadEnds {
+			if seen[it.ID] {
+				continue
+			}
+			seen[it.ID] = true
+			merged.DeadEnds = append(merged.DeadEnds, it)
+		}
+		for _, c := range rep.Corrections {
+			// One item can carry several corrected signals, each with its own
+			// text, so a correction is keyed by item and time instead of by
+			// item alone.
+			key := fmt.Sprintf("%s|%d|%s", c.ItemID, c.At.Unix(), c.Text)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			merged.Corrections = append(merged.Corrections, c)
+		}
 	}
 	sort.SliceStable(merged.Preferred, func(i, j int) bool {
 		return merged.Preferred[i].Score > merged.Preferred[j].Score
@@ -581,7 +626,7 @@ func cmdStats(eng *engine.Engine, fs *flag.FlagSet, opts options, scope string) 
 		if st == nil {
 			return
 		}
-		rows, size, err := st.Stats()
+		rows, size, err := st.Stats(scopeName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return
