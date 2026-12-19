@@ -131,7 +131,7 @@ Prinsip lengkap ada di `CLAUDE.md` plugin `astatine` dan di rule global `astatin
 | Target platform | Linux, macOS, Windows; binary statis, tanpa cgo (`CGO_ENABLED=0`) |
 | Kepatuhan | data lokal di device, tidak ada telemetry, tidak ada data pribadi nyata di repo |
 
-`scripts/go.sh` menjalankan `go` native kalau Go ada di `PATH`, dan di container Docker kalau tidak (image default `golang:1.26.10-alpine`, override `AIMEM_GO_IMAGE`). Cache module dan build dipakai ulang antar run. Cache Go diletakkan di luar SSD internal kalau volume eksternal tersedia; `AIMEM_GO_CACHE` menimpanya. Cache hanya dipakai untuk build — binary `aimem` static tidak butuh cache atau toolchain Go untuk jalan.
+`scripts/go.sh` menjalankan build di container podman (lewat wrapper `podman-sbx external`, `--userns=keep-id`, image default `golang:1.27.4-bookworm`, override `AIMEM_GO_IMAGE`); `AIMEM_GO_RUNTIME=host` memaksa build dengan Go native. Semua bind mount pakai opsi relabel `z` karena SELinux di mesin ini enforcing. Cache module dan build dipakai ulang antar run. Cache Go diletakkan di luar SSD internal kalau volume eksternal tersedia; `AIMEM_GO_CACHE` menimpanya. Cache hanya dipakai untuk build — binary `aimem` static tidak butuh cache atau toolchain Go untuk jalan.
 
 Data memory runtime tidak pernah masuk repo (`.aimem/` di `.gitignore`). Test tidak boleh menulis ke `~/.aimem` sungguhan: pakai `AI_MEMORY_HOME` dan `AI_MEMORY_PROJECT` yang mengarah ke temp dir.
 

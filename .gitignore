@@ -26,6 +26,8 @@ bin/
 /spike
 cmd/spike/spike
 scripts/.tmp/
+# Artefak container build (telemetry Go, cache XDG)
+.config/
 
 # Dokumen internal proyek, tidak dipublikasikan
 # Struktur dan keputusan internal agent, riset spike, dan ADR keptuhan.

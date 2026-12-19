@@ -131,12 +131,12 @@ cd aimem
 
 This builds `dist/aimem` and installs it to `~/.local/bin` on Linux, `~/bin` on macOS, or `%LOCALAPPDATA%\Programs\aimem` on Windows. Set `AIMEM_INSTALL_DIR` to override the target.
 
-If you have no Go toolchain but do have Docker, the scripts fall back to a container automatically and cache the toolchain between runs.
+The scripts run the build in a podman container and cache the toolchain between runs. Set `AIMEM_GO_RUNTIME=host` to build with a local Go install instead, and `AIMEM_GO_IMAGE` to pick the Go image.
 
 ### Requirements
 
 - Go 1.26 or newer to build from source (the shipped binaries need nothing).
-- Docker is optional, only used as a fallback toolchain.
+- Podman is used for the build.
 
 ## Command names
 

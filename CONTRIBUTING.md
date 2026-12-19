@@ -8,7 +8,7 @@ Open an issue first for anything bigger than a bug fix. Agreeing on scope up fro
 
 ## Development setup
 
-You need Go 1.26 or newer. If you do not have it, the helper scripts fall back to a Docker container automatically, so Docker is a valid alternative to installing Go.
+The helper scripts run the build in a podman container, so podman is needed instead of a local Go toolchain. Set `AIMEM_GO_RUNTIME=host` to build with a local Go install instead.
 
 ```bash
 git clone https://github.com/lendradev/aimem.git

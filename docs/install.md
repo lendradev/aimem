@@ -262,7 +262,7 @@ cd aimem
 
 Script memasang ke `~/.local/bin` (Linux), `~/bin` (macOS), atau `%LOCALAPPDATA%\Programs\aimem` (Windows). Target bisa diganti lewat `AIMEM_INSTALL_DIR`.
 
-Kalau Go tidak ada tapi Docker ada, `scripts/go.sh` otomatis memakai container `golang:1.26.10-alpine` dan cache toolchain antar run.
+`scripts/go.sh` menjalankan build di container podman `golang:1.27.4-bookworm` dan cache toolchain antar run. Override runtime pakai `AIMEM_GO_RUNTIME=host` untuk build dengan Go native, override image pakai `AIMEM_GO_IMAGE`.
 
 ---
 
