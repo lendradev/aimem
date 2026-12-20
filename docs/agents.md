@@ -521,3 +521,4 @@ Format file berbeda dari `mcpServers`. Windsurf memakai `mcp_config.json` dengan
 
 **Scope project tidak ikut terbaca**
 Project root dicari dari direktori kerja ke atas, cari `.git`, `go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`, atau `.aimem`. Kalau tidak ada marker itu, scope project tidak tersedia: tidak ada database yang dibuat di folder itu, dan perintah baca (`stats`, `recall`, `show`) jalan dengan scope global saja. Agent harus dijalankan dari dalam project.
+Store project berada di `~/.aimem/project-memory/<project-id>/`, bukan di dalam folder project. Jadi folder project dihapus atau dipindah, memory-nya tetap ada. `<project-id>` ditentukan oleh registry di `~/.aimem/project-memory/projects.json`, dengan git remote sebagai kunci utama: remote menandai repository, jadi checkout yang dipindah atau di-clone di mesin lain tetap menunjuk ke store yang sama.

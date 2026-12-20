@@ -220,16 +220,38 @@ func openEngine(dbPath string) (*engine.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
+	if dbPath != "" {
+		// An explicit path wins over every derived path, including the
+		// migration of a store that still lives inside a project folder.
+		eng, err := openEngineAt(dbPath, dbPath)
+		if err != nil {
+			return nil, err
+		}
+		return eng, nil
+	}
 	alias := currentAlias()
 	dataDir := engine.DataDirFor(alias)
 	globalPath, projectPath, err := engine.DefaultPathsFor(wd, dataDir)
 	if err != nil {
 		return nil, err
 	}
-	if dbPath != "" {
-		globalPath = dbPath
-		projectPath = dbPath
+	eng, err := openEngineAt(globalPath, projectPath)
+	if err != nil {
+		return nil, err
 	}
+	if projectPath == "" {
+		// The project scope is not known yet. The project root can still
+		// appear later, so the scope is resolved on demand.
+		eng.SetProjectResolver(projectStoreResolver(wd, globalPath))
+	}
+	return eng, nil
+}
+
+// openEngineAt opens the engine on the given database paths.
+//
+// One path means both scopes share one file: the store keeps the scope of
+// every item, so the two scopes stay apart inside the file.
+func openEngineAt(globalPath, projectPath string) (*engine.Engine, error) {
 	g, err := store.Open(globalPath)
 	if err != nil {
 		return nil, err
@@ -250,17 +272,13 @@ func openEngine(dbPath string) (*engine.Engine, error) {
 			return nil, err
 		}
 	}
-	eng := engine.NewEngine(g, p)
-	if projectPath == "" && dbPath == "" {
-		eng.SetProjectResolver(projectStoreResolver(wd, dataDir, globalPath))
-	}
-	return eng, nil
+	return engine.NewEngine(g, p), nil
 }
 
 // projectStoreResolver opens the project scope on demand. globalPath is the
 // path the global scope already uses: the project scope must not point at the
 // same file, or one fact stored in both scopes comes back twice from a recall.
-func projectStoreResolver(startDir, dataDir, globalPath string) func() (*store.Store, error) {
+func projectStoreResolver(startDir, globalPath string) func() (*store.Store, error) {
 	return func() (*store.Store, error) {
 		if os.Getenv("AI_MEMORY_PROJECT") != "" {
 			return nil, nil
@@ -269,7 +287,12 @@ func projectStoreResolver(startDir, dataDir, globalPath string) func() (*store.S
 		if err != nil {
 			return nil, nil
 		}
-		projectPath := filepath.Join(root, dataDir, "data.db")
+		globalHome := filepath.Dir(globalPath)
+		projectDir, err := engine.ProjectScopeDir(globalHome, root)
+		if err != nil {
+			return nil, err
+		}
+		projectPath := filepath.Join(projectDir, "data.db")
 		if projectPath == globalPath {
 			return nil, nil
 		}

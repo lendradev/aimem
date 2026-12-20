@@ -279,10 +279,12 @@ Memory disimpan di dua scope:
 
 | Scope | Path | Isi |
 |---|---|---|
-| Project | `<project-root>/.aimem/data.db` | keputusan, prosedur, config repo ini |
+| Project | `~/.aimem/project-memory/<project-id>/data.db` | keputusan, prosedur, config repo ini |
 | Global | `~/.aimem/data.db` | preferensi dan pelajaran lintas repo |
 
 Semua nama binary (`aimem`, `ai-memory`, `aimemory`, `ai-memory-cli`, `aimem-cli`) memakai direktori `.aimem` yang sama, jadi mengganti nama tidak memecah memory.
+
+Store project disimpan di home directory, bukan di dalam folder project. Jadi project dihapus atau dipindah, memory-nya tetap ada. Registry di `~/.aimem/project-memory/projects.json` yang menentukan project id: git remote menandai repository, jadi checkout yang dipindah atau di-clone di mesin lain tetap menunjuk ke store yang sama.
 
 Langkah berikutnya: hubungkan ke agent lewat MCP di [agents.md](agents.md).
 
@@ -318,4 +320,4 @@ Windows:
 Remove-Item "$env:LOCALAPPDATA\Programs\aimem\aimem.exe"
 ```
 
-Data memory tidak ikut terhapus. Hapus manual kalau memang mau bersih: `~/.aimem/` (global) dan `<project-root>/.aimem/` (project).
+Data memory tidak ikut terhapus. Hapus manual kalau memang mau bersih: `~/.aimem/` (global dan project).

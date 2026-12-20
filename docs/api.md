@@ -103,13 +103,17 @@ Bahasa item aimem dibatasi English supaya retrieval lintas project konsisten: de
 | Variabel | Arti |
 |---|---|
 | `AI_MEMORY_HOME` | direktori untuk scope global. Default `~/.aimem` |
-| `AI_MEMORY_PROJECT` | direktori untuk scope project. Default `<project-root>/.aimem` |
+| `AI_MEMORY_PROJECT` | direktori untuk scope project. Default `~/.aimem/project-memory/<project-id>` |
 
 Project root dicari dari direktori kerja ke atas, mencari `.git`, `go.mod`, `package.json`, `pyproject.toml`, `Cargo.toml`, atau direktori data `.aimem`.
 
 Jika tidak ada marker di atas direktori kerja, **scope project tidak tersedia**. Tidak ada database yang dibuat di folder itu, dan perintah yang hanya membaca (`stats`, `recall`, `show`) berjalan dengan scope global saja. Perintah yang menulis dengan `--scope project` akan gagal dengan pesan jelas: jalankan dari dalam project, atau gunakan `--scope global`.
 
 Direktori home pengguna (`~`) tidak pernah dianggap sebagai project root: scope global sudah berada di sana, jadi menganggapnya sebagai project akan membuat kedua scope menabrak file database yang sama (`~/.aimem/data.db`). Gunakan variabel `AI_MEMORY_PROJECT` bila ingin menetapkan lokasi project secara eksplisit.
+Store project disimpan di dalam direktori global (`~/.aimem/project-memory/<project-id>/`), bukan di dalam folder project. Jadi project dihapus, dipindah, atau di-checkout ulang di mesin lain, memory-nya tetap ada.
+
+`<project-id>` ditentukan oleh registry di `~/.aimem/project-memory/projects.json`, bukan dari hash path langsung. Registry memakai git remote sebagai kunci utama: remote menandai repository, bukan checkout, jadi project yang dipindah ke path lain atau di-clone di mesin lain tetap menunjuk ke store yang sama. Remote dinormalisasi dulu (https dan ssh untuk repo yang sama dianggap satu), lalu di-hash, jadi URL yang memuat kredensial tidak pernah tersimpan dalam bentuk terang. Project tanpa remote dicocokkan lewat path, dan kalau checkout lamanya sudah hilang, itu dibaca sebagai perpindahan. Dua project yang hidup bersamaan tidak pernah berbagi store.
+Store project yang masih berada di `<project-root>/.aimem/data.db` dipindahkan ke lokasi baru pada run berikutnya. Perpindahan itu memindahkan database beserta file `-wal` dan `-shm`-nya, jadi transaksi yang belum ter-checkpoint tidak hilang. Store yang sudah ada di lokasi baru tidak pernah ditimpa.
 
 Server MCP mencari ulang project root setiap kali scope project dibutuhkan, jadi repo yang diinisialisasi setelah server berjalan tetap terbaca tanpa restart. Perintah CLI mencari ulang sekali per pemanggilan.
 
@@ -119,7 +123,7 @@ Untuk manusia, ukuran database ditulis dengan satuan biner supaya angkanya tetap
 
 ```console
 $ aimem stats
-project (/home/you/project/.aimem/data.db)
+project (/home/you/.aimem/project-memory/3f2a91c04b7de815/data.db)
   size: 92.0 KiB
   items: 3
   signals: 0
@@ -134,7 +138,7 @@ Untuk mesin, `--json` tetap menyimpan jumlah byte mentah di `size_bytes`. Field 
 ```json
 {
   "scope": "project",
-  "path": "/home/you/project/.aimem/data.db",
+  "path": "/home/you/.aimem/project-memory/3f2a91c04b7de815/data.db",
   "rows": {
     "embeddings": 0,
     "items": 3,

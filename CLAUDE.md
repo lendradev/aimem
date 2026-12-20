@@ -133,7 +133,7 @@ Prinsip lengkap ada di `CLAUDE.md` plugin `astatine` dan di rule global `astatin
 
 `scripts/go.sh` menjalankan build di container podman (lewat wrapper `podman-sbx external`, `--userns=keep-id`, image default `golang:1.27.4-bookworm`, override `AIMEM_GO_IMAGE`); `AIMEM_GO_RUNTIME=host` memaksa build dengan Go native. Semua bind mount pakai opsi relabel `z` karena SELinux di mesin ini enforcing. Cache module dan build dipakai ulang antar run. Cache Go diletakkan di luar SSD internal kalau volume eksternal tersedia; `AIMEM_GO_CACHE` menimpanya. Cache hanya dipakai untuk build — binary `aimem` static tidak butuh cache atau toolchain Go untuk jalan.
 
-Data memory runtime tidak pernah masuk repo (`.aimem/` di `.gitignore`). Test tidak boleh menulis ke `~/.aimem` sungguhan: pakai `AI_MEMORY_HOME` dan `AI_MEMORY_PROJECT` yang mengarah ke temp dir.
+Data memory runtime tidak pernah masuk repo (`.aimem/` di `.gitignore`). Store project berada di `~/.aimem/project-memory/<project-id>/`, di luar repo, jadi memory tidak hilang saat folder project dihapus. Project id ditentukan registry (`projects.json`) dengan git remote sebagai kunci, jadi project yang dipindah path tetap menunjuk ke store yang sama. Test tidak boleh menulis ke `~/.aimem` sungguhan: pakai `AI_MEMORY_HOME` dan `AI_MEMORY_PROJECT` yang mengarah ke temp dir.
 
 ## 8. Aturan implementasi
 

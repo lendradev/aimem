@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/lendradev/aimem/internal/idgen"
@@ -176,6 +177,10 @@ func isRepoRoot(dir, dataDir string) bool {
 // DataDirName is the directory that holds a scope's database.
 const DataDirName = ".aimem"
 
+// ProjectStoreDirName is the directory inside the global data directory that
+// holds the per project stores.
+const ProjectStoreDirName = "project-memory"
+
 // legacyDataDirName is the directory name used before the rename. Its
 // presence marks an existing store that has not been migrated yet.
 const legacyDataDirName = ".ai-memory"
@@ -245,30 +250,42 @@ func defaultPaths(startDir, dataDir string) (globalPath, projectPath string, err
 	if rootErr != nil && !errors.Is(rootErr, ErrNoProjectRoot) {
 		return "", "", rootErr
 	}
+	// The override names the directory that holds the project store, and it
+	// is used as it is: the user picked that path on purpose.
 	projectDir := os.Getenv("AI_MEMORY_PROJECT")
-	projectParent := root
+	derived := false
 	if projectDir == "" {
 		if rootErr != nil {
 			// No project root. The project scope does not exist, so there is
 			// no project path to report.
 			projectPath = ""
+			root = ""
 		} else {
-			projectDir = filepath.Join(root, dataDir)
+			dir, err := ProjectScopeDir(globalHome, root)
+			if err != nil {
+				return "", "", err
+			}
+			projectDir = dir
+			derived = true
 		}
-	} else {
-		projectParent = filepath.Dir(projectDir)
 	}
 	if err := migrateLegacyScope(globalHome, globalParent, dataDir); err != nil {
 		return "", "", err
 	}
-	if projectDir != "" {
-		if err := migrateLegacyScope(projectDir, projectParent, dataDir); err != nil {
-			return "", "", err
-		}
-	}
 	globalPath = filepath.Join(globalHome, "data.db")
 	if projectDir == "" {
 		return globalPath, "", nil
+	}
+	if derived {
+		absHome, err := filepath.Abs(home)
+		if err != nil {
+			return "", "", err
+		}
+		if root == absHome {
+			// The home directory is not a project. Treating it as one would
+			// give the project scope a store of its own for no reason.
+			return globalPath, "", nil
+		}
 	}
 	projectPath = filepath.Join(projectDir, "data.db")
 	if projectPath == globalPath {
@@ -278,6 +295,75 @@ func defaultPaths(startDir, dataDir string) (globalPath, projectPath string, err
 		return globalPath, "", nil
 	}
 	return globalPath, projectPath, nil
+}
+
+// migrateProjectStore moves a project store that still lives inside the
+// project folder to the global data directory.
+//
+// The old location was <project-root>/.aimem/data.db. The new location is
+// derived from the project id, so the move happens exactly once. The
+// write ahead log sidecar moves with the database, because a database
+// without its log loses the transactions that were not yet checkpointed.
+//
+// The move is skipped when the new store already exists, and when the old
+// one does not exist, so it never overwrites data.
+func migrateProjectStore(root, projectDir, dataDir string) error {
+	// The legacy directory name is renamed first, so the project keeps the
+	// marker that tells the resolver where the project root is.
+	legacyDir := filepath.Join(root, legacyDataDirName)
+	currentDir := filepath.Join(root, dataDir)
+	if _, err := os.Stat(legacyDir); err == nil {
+		if _, err := os.Stat(currentDir); err != nil {
+			if err := os.Rename(legacyDir, currentDir); err != nil {
+				return fmt.Errorf("migrate %s to %s: %w", legacyDir, currentDir, err)
+			}
+		}
+	}
+	oldPath := filepath.Join(currentDir, "data.db")
+	if _, err := os.Stat(oldPath); err != nil {
+		return nil
+	}
+	newPath := filepath.Join(projectDir, "data.db")
+	if _, err := os.Stat(newPath); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(projectDir, 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", projectDir, err)
+	}
+	for _, name := range []string{"data.db", "data.db-wal", "data.db-shm"} {
+		src := filepath.Join(currentDir, name)
+		if _, err := os.Stat(src); err != nil {
+			continue
+		}
+		if err := moveFile(src, filepath.Join(projectDir, name)); err != nil {
+			return fmt.Errorf("migrate %s to %s: %w", src, projectDir, err)
+		}
+	}
+	// The directory itself stays. It marks the project root, and it may
+	// still hold the code index, which belongs to the checkout.
+	return nil
+}
+
+// moveFile moves a file, and falls back to a copy when the source and the
+// destination sit on different filesystems.
+//
+// A project checkout can live on an external volume while the home
+// directory sits on the internal one, and a rename across that boundary
+// fails with EXDEV.
+func moveFile(src, dst string) error {
+	if err := os.Rename(src, dst); err == nil {
+		return nil
+	} else if !errors.Is(err, syscall.EXDEV) {
+		return err
+	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(dst, data, 0o644); err != nil {
+		return err
+	}
+	return os.Remove(src)
 }
 
 // migrateLegacyScope renames <parent>/.ai-memory to <parent>/<dataDir> when

@@ -540,11 +540,11 @@ func TestDefaultPathsUseAimemDir(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(proj, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(proj, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("AI_MEMORY_HOME", filepath.Join(home, ".aimem"))
-	t.Setenv("AI_MEMORY_PROJECT", filepath.Join(proj, ".aimem"))
+	t.Setenv("AI_MEMORY_PROJECT", "")
 
 	g, p, err := DefaultPaths(proj)
 	if err != nil {
@@ -553,8 +553,52 @@ func TestDefaultPathsUseAimemDir(t *testing.T) {
 	if g != filepath.Join(home, ".aimem", "data.db") {
 		t.Fatalf("global path %q", g)
 	}
-	if p != filepath.Join(proj, ".aimem", "data.db") {
-		t.Fatalf("project path %q", p)
+	want := filepath.Join(home, ".aimem", ProjectStoreDirName, ProjectID(proj), "data.db")
+	if p != want {
+		t.Fatalf("project path %q, want %q", p, want)
+	}
+}
+
+// The project store lives in the global data directory, not in the project
+// folder, so the memory outlives the checkout.
+func TestProjectStoreLivesOutsideTheProject(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	proj := filepath.Join(dir, "proj")
+	if err := os.MkdirAll(home, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(proj, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AI_MEMORY_HOME", filepath.Join(home, ".aimem"))
+	t.Setenv("AI_MEMORY_PROJECT", "")
+	_, p, err := DefaultPaths(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(p, proj) {
+		t.Fatalf("project store %q still lives inside the project folder", p)
+	}
+	if !strings.Contains(p, ProjectStoreDirName) {
+		t.Fatalf("project store %q is not under the project store directory", p)
+	}
+}
+
+// The same project root always maps to the same store, and a different root
+// maps to a different one.
+func TestProjectIDIsStableAndDistinct(t *testing.T) {
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a")
+	b := filepath.Join(dir, "b")
+	if ProjectID(a) != ProjectID(a) {
+		t.Fatal("project id is not stable")
+	}
+	if ProjectID(a) == ProjectID(b) {
+		t.Fatal("two different projects share an id")
+	}
+	if len(ProjectID(a)) != 16 {
+		t.Fatalf("project id %q, want 16 characters", ProjectID(a))
 	}
 }
 
@@ -572,21 +616,92 @@ func TestDefaultPathsMigrateLegacyDir(t *testing.T) {
 	if err := os.WriteFile(legacyFile, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("AI_MEMORY_HOME", "")
+	t.Setenv("AI_MEMORY_HOME", filepath.Join(dir, "home"))
 	t.Setenv("AI_MEMORY_PROJECT", "")
 
 	_, p, err := DefaultPaths(proj)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p != filepath.Join(proj, ".aimem", "data.db") {
-		t.Fatalf("project path %q", p)
+	want := filepath.Join(dir, "home", ProjectStoreDirName, ProjectID(proj), "data.db")
+	if p != want {
+		t.Fatalf("project path %q, want %q", p, want)
 	}
-	if _, err := os.Stat(filepath.Join(proj, ".aimem", "data.db")); err != nil {
+	if _, err := os.Stat(want); err != nil {
 		t.Fatalf("legacy database was not migrated: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(proj, ".ai-memory")); err == nil {
 		t.Fatal("legacy directory still exists")
+	}
+}
+
+// A store that lives inside the project folder is moved to the global data
+// directory, so deleting the folder cannot take the memory with it.
+func TestDefaultPathsMoveStoreOutOfTheProject(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	proj := filepath.Join(dir, "proj")
+	if err := os.MkdirAll(filepath.Join(home, ".aimem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(proj, ".aimem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(proj, ".aimem", "data.db")
+	if err := os.WriteFile(old, []byte("payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AI_MEMORY_HOME", filepath.Join(home, ".aimem"))
+	t.Setenv("AI_MEMORY_PROJECT", "")
+	_, p, err := DefaultPaths(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Fatal("the store still lives inside the project folder")
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatalf("migrated store is missing: %v", err)
+	}
+	if string(data) != "payload" {
+		t.Fatalf("migrated store holds %q", data)
+	}
+}
+
+// A store that already exists in the global data directory is never
+// overwritten by the migration.
+func TestDefaultPathsKeepExistingProjectStore(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	proj := filepath.Join(dir, "proj")
+	if err := os.MkdirAll(filepath.Join(proj, ".aimem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(proj, ".aimem", "data.db"), []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AI_MEMORY_HOME", filepath.Join(home, ".aimem"))
+	t.Setenv("AI_MEMORY_PROJECT", "")
+	_, p, err := DefaultPaths(proj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := DefaultPaths(proj); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "new" {
+		t.Fatalf("the existing store was overwritten: %q", data)
 	}
 }
 

@@ -57,12 +57,14 @@ That split is what makes a larger body budget safe. A body can be up to 32 KB, a
 
 | Scope | Path | Holds |
 |---|---|---|
-| **Project** (default) | `<project-root>/.aimem/data.db` | decisions, procedures, config, dead ends for this repo |
+| **Project** (default) | `~/.aimem/project-memory/<project-id>/data.db` | decisions, procedures, config, dead ends for this repo |
 | **Global** | `~/.aimem/data.db` | your preferences and lessons that hold across every repo |
 
 Project wins when both hold the same key. Global items stay reachable with `--scope global`.
 
-An older install that used `.ai-memory` is migrated to `.aimem` automatically on the next run. The existing store is renamed, never rebuilt, so nothing is lost.
+The project store lives in the home directory, not in the checkout, so deleting the project folder does not take the memory with it. A registry in `~/.aimem/project-memory/projects.json` maps a project to its store: the git remote identifies the repository, so moving the project to another path or cloning it on another machine keeps the same memory. A project without a remote is matched by path.
+
+An older install that used `.ai-memory`, or a project store that still lived in `<project-root>/.aimem/`, is migrated on the next run. The existing store is moved, never rebuilt, so nothing is lost.
 
 ## Languages
 

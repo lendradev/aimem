@@ -48,6 +48,21 @@ internal/reflect/   deterministic reflection into LESSONS.md
 internal/cli/       the CLI and the MCP stdio server
 ```
 
+## Where the data lives
+| Scope | Path |
+|---|---|
+| Global | `~/.aimem/data.db` |
+| Project | `~/.aimem/project-memory/<project-id>/data.db` |
+| Code index | `<project-root>/.aimem/code.db` |
+
+The project store lives in the home directory, not in the checkout, so the memory survives a deleted or moved project folder.
+
+The project id comes from the registry in `~/.aimem/project-memory/projects.json`. The git remote is the key: it identifies the repository rather than the checkout, so moving the project to another path or cloning it on another machine keeps the same store. The remote is normalized and hashed, so a URL with a credential in it never reaches the registry in clear. A project without a remote is matched by path.
+
+The code index stays in the checkout on purpose: it is rebuilt from the source on every commit and has no value once the source is gone.
+
+A project store that still sits in `<project-root>/.aimem/` is moved to the new location on the next run. The move carries the `-wal` and `-shm` sidecar files, and an existing store in the new location is never overwritten.
+
 ## Command names
 
 The binary works under several names: `aimem`, `ai-memory`, `aimemory`, `ai-memory-cli`, `aimem-cli`. The name is detected at runtime and changes the output label and the MCP server name. Every alias uses the same `.aimem` data directory on purpose, so switching names never splits a user's memory.
